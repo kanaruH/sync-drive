@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sync-drive-web",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-06",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "GITHUB_OWNER": "kanaruH",
+    "GITHUB_REPO": "sync-drive",
+    "GITHUB_WORKFLOW": "sync-nhacnas.yml",
+    "GITHUB_BRANCH": "main"
+  }
+}

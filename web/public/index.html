@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sync Drive — Quản lý Copy Google Drive</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #121826;
+      --card-2: #182133;
+      --border: #253047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.875rem;
+      margin-top: 2px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--muted);
+    }
+    .badge.green { color: #86efac; border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.12); }
+    .badge.yellow { color: #fde047; border-color: rgba(234,179,8,.35); background: rgba(234,179,8,.12); }
+    .badge.red { color: #fca5a5; border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.12); }
+    .badge.blue { color: #93c5fd; border-color: rgba(59,130,246,.35); background: rgba(59,130,246,.12); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 0.7fr;
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      min-height: 140px;
+      resize: vertical;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: background .15s, border-color .15s, opacity .15s;
+    }
+    button:hover:not(:disabled) { border-color: #465a7e; background: #1f2b42; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.danger {
+      color: #fca5a5;
+      border-color: rgba(239,68,68,.4);
+      background: rgba(239,68,68,.12);
+    }
+    button.danger:hover:not(:disabled) { background: rgba(239,68,68,.22); }
+    button.sm {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+    a { color: #60a5fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .row-item.disabled { opacity: 0.55; }
+    .row-main { min-width: 0; flex: 1; }
+    .row-title {
+      font-weight: 600;
+      font-size: 0.93rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .row-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+      word-break: break-all;
+    }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .steps-box {
+      width: 100%;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .step-line {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+    }
+    .notice {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      margin-bottom: 16px;
+      border: 1px solid rgba(234,179,8,.35);
+      background: rgba(234,179,8,.08);
+      color: #fde68a;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      max-width: 380px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.86rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity .2s, transform .2s;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.err { border-color: rgba(239,68,68,.5); background: #2a1419; color: #fecaca; }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      background: currentColor;
+    }
+    .dot.pulse { animation: pulse 1.4s infinite; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; color: var(--muted); font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Sync Drive</h1>
+        <div class="sub">
+          Repo: <a id="repoLink" href="#" target="_blank" rel="noreferrer">—</a> · Server-side copy sang <code>gdrive-katou</code>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="accessBadge" class="badge" style="display:none"></span>
+        <span id="wfBadge" class="badge">Đang tải...</span>
+        <button id="toggleWfBtn" class="sm" disabled>Tắt lịch</button>
+        <button id="refreshBtn" class="sm">Làm mới</button>
+      </div>
+    </header>
+
+    <div id="accessNotice" class="notice" style="display:none">
+      Chưa phát hiện Cloudflare Access. Hãy bật <strong>Zero Trust → Access → Applications</strong> cho domain này để bảo vệ trang quản lý.
+    </div>
+
+    <!-- Card 1: Quick copy / Add folder -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Copy nhanh / Thêm folder Google Drive</h2>
+      </div>
+      <div class="grid">
+        <div>
+          <label for="folderInput">Link hoặc Folder ID Google Drive</label>
+          <input id="folderInput" type="text" placeholder="https://drive.google.com/drive/folders/..." />
+        </div>
+        <div>
+          <label for="nameInput">Tên thư mục đích</label>
+          <input id="nameInput" type="text" placeholder="Ví dụ: Nhac Vang Lossless" />
+        </div>
+        <div>
+          <label for="rootInput">Thư mục gốc</label>
+          <input id="rootInput" type="text" value="NhacNAS" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="copyNowBtn" class="primary">Copy ngay (1 lần)</button>
+        <button id="addAndCopyBtn">Thêm vào danh sách hằng ngày + Copy ngay</button>
+        <button id="addOnlyBtn">Chỉ thêm vào danh sách</button>
+      </div>
+    </section>
+
+    <!-- Card 2: Scheduled folders -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Danh sách chạy tự động (<code>folders.txt</code>)</h2>
+        <button id="runAllBtn" class="primary sm">Chạy toàn bộ danh sách</button>
+      </div>
+      <div id="foldersList" class="list">
+        <div class="sub">Đang tải danh sách...</div>
+      </div>
+      <details>
+        <summary>Sửa trực tiếp nội dung <code>folders.txt</code></summary>
+        <div style="margin-top:10px">
+          <textarea id="rawFolders"></textarea>
+          <div class="btn-row">
+            <button id="saveRawBtn" class="sm primary">Lưu folders.txt</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Card 3: Workflow runs -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Lịch sử &amp; Tiến độ chạy (GitHub Actions)</h2>
+        <span id="autoRefreshNote" class="sub"></span>
+      </div>
+      <div id="runsList" class="list">
+        <div class="sub">Đang tải lịch sử...</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let state = null;
+    let pollTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, isErr = false) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (isErr ? ' err' : '');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 3800);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(opts.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      return d.toLocaleString('vi-VN', { hour12: false });
+    }
+
+    function fmtDuration(startIso, endIso, isRunning) {
+      if (!startIso) return '';
+      const start = new Date(startIso).getTime();
+      const end = isRunning ? Date.now() : new Date(endIso).getTime();
+      const sec = Math.max(0, Math.floor((end - start) / 1000));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}g ${m}p`;
+      if (m > 0) return `${m}p ${s}s`;
+      return `${s}s`;
+    }
+
+    function statusBadge(status, conclusion) {
+      if (status === 'in_progress' || status === 'queued' || status === 'waiting') {
+        return `<span class="badge blue"><span class="dot pulse"></span>${status === 'in_progress' ? 'Đang chạy' : 'Đang chờ'}</span>`;
+      }
+      if (conclusion === 'success') return `<span class="badge green">Hoàn tất</span>`;
+      if (conclusion === 'cancelled') return `<span class="badge yellow">Đã hủy</span>`;
+      if (conclusion === 'failure') return `<span class="badge red">Lỗi</span>`;
+      return `<span class="badge">${conclusion || status}</span>`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function render() {
+      if (!state) return;
+
+      $('repoLink').textContent = state.repo;
+      $('repoLink').href = `https://github.com/${state.repo}`;
+
+      if (state.accessEmail) {
+        $('accessBadge').style.display = 'inline-flex';
+        $('accessBadge').textContent = state.accessEmail;
+        $('accessNotice').style.display = 'none';
+      } else {
+        $('accessBadge').style.display = 'none';
+        $('accessNotice').style.display = 'block';
+      }
+
+      const active = state.workflow.state === 'active';
+      $('wfBadge').className = 'badge ' + (active ? 'green' : 'yellow');
+      $('wfBadge').textContent = active ? 'Lịch 01:00: Đang bật' : 'Lịch 01:00: Đã tắt';
+      $('toggleWfBtn').disabled = false;
+      $('toggleWfBtn').textContent = active ? 'Tắt lịch hằng ngày' : 'Bật lịch hằng ngày';
+
+      $('rawFolders').value = state.folders.raw || '';
+
+      // Render folders
+      const fl = $('foldersList');
+      if (!state.folders.items.length) {
+        fl.innerHTML = '<div class="sub">Chưa có folder nào trong folders.txt.</div>';
+      } else {
+        fl.innerHTML = state.folders.items.map((item) => `
+          <div class="row-item ${item.enabled ? '' : 'disabled'}">
+            <div class="row-main">
+              <div class="row-title">
+                <span>${escapeHtml(item.name)}</span>
+                <span class="badge ${item.enabled ? 'green' : ''}">${item.enabled ? 'Đang bật' : 'Đã tắt'}</span>
+              </div>
+              <div class="row-meta">
+                ID: <a href="https://drive.google.com/drive/folders/${encodeURIComponent(item.folderId)}" target="_blank" rel="noreferrer">${escapeHtml(item.folderId)}</a>
+              </div>
+            </div>
+            <div class="row-actions">
+              <button class="sm" onclick="dispatchSingle('${escapeHtml(item.folderId)}', '${escapeHtml(item.name).replace(/'/g, "\\'")}')">Chạy riêng</button>
+              <button class="sm" onclick="toggleFolderLine(${item.index})">${item.enabled ? 'Tắt' : 'Bật'}</button>
+              <button class="sm danger" onclick="deleteFolderLine(${item.index}, '${escapeHtml(item.name).replace(/'/g, "\\'")}')">Xóa</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Render runs
+      const rl = $('runsList');
+      const hasRunning = state.runs.some((r) => r.status === 'in_progress' || r.status === 'queued');
+      $('autoRefreshNote').textContent = hasRunning ? 'Tự cập nhật mỗi 15 giây...' : '';
+
+      if (!state.runs.length) {
+        rl.innerHTML = '<div class="sub">Chưa có lịch sử chạy nào.</div>';
+      } else {
+        rl.innerHTML = state.runs.map((r) => {
+          const isRunning = r.status === 'in_progress' || r.status === 'queued';
+          const dur = fmtDuration(r.run_started_at || r.created_at, r.updated_at, isRunning);
+          return `
+            <div class="row-item" id="run-${r.id}">
+              <div class="row-main">
+                <div class="row-title">
+                  ${statusBadge(r.status, r.conclusion)}
+                  <span>#${r.id}</span>
+                  <span class="badge">${r.event === 'schedule' ? 'Tự động' : 'Thủ công'}</span>
+                </div>
+                <div class="row-meta">
+                  Bắt đầu: ${fmtTime(r.created_at)}${dur ? ` · Thời lượng: ${dur}` : ''}
+                </div>
+              </div>
+              <div class="row-actions">
+                <button class="sm" onclick="loadJobs(${r.id})">Chi tiết</button>
+                <a href="${r.html_url}" target="_blank" rel="noreferrer"><button class="sm">Xem log GitHub</button></a>
+                ${isRunning ? `<button class="sm danger" onclick="cancelRun(${r.id})">Hủy</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      clearInterval(pollTimer);
+      if (hasRunning) {
+        pollTimer = setInterval(() => loadStatus(true), 15000);
+      }
+    }
+
+    async function loadStatus(silent = false) {
+      try {
+        if (!silent) $('refreshBtn').disabled = true;
+        state = await api('/api/status');
+        render();
+      } catch (e) {
+        showToast('Lỗi tải trạng thái: ' + e.message, true);
+      } finally {
+        $('refreshBtn').disabled = false;
+      }
+    }
+
+    async function saveFoldersContent(newContent, message) {
+      const res = await api('/api/folders', {
+        method: 'PUT',
+        body: JSON.stringify({
+          content: newContent,
+          sha: state?.folders?.sha,
+          message,
+        }),
+      });
+      if (state) {
+        state.folders.sha = res.sha;
+        state.folders.raw = newContent;
+        state.folders.items = res.items;
+        render();
+      }
+    }
+
+    window.toggleFolderLine = async function(lineIdx) {
+      try {
+        const lines = state.folders.raw.split(/\r?\n/);
+        const cur = lines[lineIdx];
+        if (cur === undefined) return;
+        if (cur.trim().startsWith('#')) {
+          lines[lineIdx] = cur.replace(/^\s*#+\s*/, '');
+        } else {
+          lines[lineIdx] = '# ' + cur;
+        }
+        await saveFoldersContent(lines.join('\n'), 'Toggle folder in folders.txt');
+        showToast('Đã cập nhật trạng thái folder');
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    window.deleteFolderLine = async function(lineIdx, name) {
+      if (!confirm(`Xóa "${name}" khỏi folders.txt?`)) return;
+      try {
+        const lines = state.folders.raw.split(/\r?\n/);
+        lines.splice(lineIdx, 1);
+        await saveFoldersContent(lines.join('\n'), `Remove ${name} from folders.txt`);
+        showToast(`Đã xóa "${name}"`);
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    window.dispatchSingle = async function(folderId, name) {
+      try {
+        const destRoot = $('rootInput').value.trim() || 'NhacNAS';
+        await api('/api/dispatch', {
+          method: 'POST',
+          body: JSON.stringify({ custom_folder: folderId, custom_name: name, dest_root: destRoot }),
+        });
+        showToast(`Đã kích hoạt copy "${name}"`);
+        setTimeout(() => loadStatus(true), 2500);
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    window.cancelRun = async function(runId) {
+      if (!confirm(`Hủy phiên chạy #${runId}?`)) return;
+      try {
+        await api(`/api/runs/${runId}/cancel`, { method: 'POST' });
+        showToast(`Đã gửi yêu cầu hủy #${runId}`);
+        setTimeout(() => loadStatus(true), 2000);
+      } catch (e) {
+        showToast('Lỗi hủy: ' + e.message, true);
+      }
+    };
+
+    window.loadJobs = async function(runId) {
+      const container = $(`run-${runId}`);
+      if (!container) return;
+      const existing = container.querySelector('.steps-box');
+      if (existing) { existing.remove(); return; }
+      try {
+        const data = await api(`/api/runs/${runId}/jobs`);
+        const box = document.createElement('div');
+        box.className = 'steps-box';
+        const steps = (data.jobs || []).flatMap((j) => j.steps || []);
+        if (!steps.length) {
+          box.innerHTML = '<div class="step-line">Chưa có thông tin step.</div>';
+        } else {
+          box.innerHTML = steps.map((s) => `
+            <div class="step-line">
+              <span>${s.number}. ${escapeHtml(s.name)}</span>
+              <span>${s.conclusion || s.status}</span>
+            </div>
+          `).join('');
+        }
+        container.appendChild(box);
+      } catch (e) {
+        showToast('Lỗi tải chi tiết: ' + e.message, true);
+      }
+    };
+
+    $('copyNowBtn').onclick = async () => {
+      const folder = $('folderInput').value.trim();
+      const name = $('nameInput').value.trim();
+      const destRoot = $('rootInput').value.trim() || 'NhacNAS';
+      if (!folder) return showToast('Vui lòng nhập Link hoặc Folder ID Google Drive', true);
+      try {
+        await api('/api/dispatch', {
+          method: 'POST',
+          body: JSON.stringify({ custom_folder: folder, custom_name: name, dest_root: destRoot }),
+        });
+        showToast('Đã kích hoạt copy ngay!');
+        $('folderInput').value = '';
+        $('nameInput').value = '';
+        setTimeout(() => loadStatus(true), 2500);
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    async function appendFolderFromForm() {
+      const folder = $('folderInput').value.trim();
+      const name = $('nameInput').value.trim();
+      if (!folder) throw new Error('Vui lòng nhập Link hoặc Folder ID Google Drive');
+      const line = name ? `${folder} | ${name}` : folder;
+      const cur = (state?.folders?.raw || '').replace(/\s+$/, '');
+      const next = cur ? `${cur}\n${line}\n` : `${line}\n`;
+      await saveFoldersContent(next, `Add ${name || folder} to folders.txt`);
+      return { folder, name };
+    }
+
+    $('addOnlyBtn').onclick = async () => {
+      try {
+        await appendFolderFromForm();
+        $('folderInput').value = '';
+        $('nameInput').value = '';
+        showToast('Đã thêm vào folders.txt');
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    $('addAndCopyBtn').onclick = async () => {
+      try {
+        const { folder, name } = await appendFolderFromForm();
+        const destRoot = $('rootInput').value.trim() || 'NhacNAS';
+        await api('/api/dispatch', {
+          method: 'POST',
+          body: JSON.stringify({ custom_folder: folder, custom_name: name, dest_root: destRoot }),
+        });
+        $('folderInput').value = '';
+        $('nameInput').value = '';
+        showToast('Đã thêm vào folders.txt và kích hoạt copy!');
+        setTimeout(() => loadStatus(true), 2500);
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    $('runAllBtn').onclick = async () => {
+      try {
+        const destRoot = $('rootInput').value.trim() || 'NhacNAS';
+        await api('/api/dispatch', {
+          method: 'POST',
+          body: JSON.stringify({ custom_folder: '', custom_name: '', dest_root: destRoot }),
+        });
+        showToast('Đã kích hoạt chạy toàn bộ danh sách!');
+        setTimeout(() => loadStatus(true), 2500);
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    $('saveRawBtn').onclick = async () => {
+      try {
+        await saveFoldersContent($('rawFolders').value, 'Edit folders.txt manually via Sync Drive Web');
+        showToast('Đã lưu folders.txt');
+      } catch (e) {
+        showToast('Lỗi lưu: ' + e.message, true);
+      }
+    };
+
+    $('toggleWfBtn').onclick = async () => {
+      if (!state) return;
+      const enable = state.workflow.state !== 'active';
+      try {
+        await api('/api/workflow/toggle', {
+          method: 'POST',
+          body: JSON.stringify({ enable }),
+        });
+        showToast(enable ? 'Đã bật lịch hằng ngày' : 'Đã tắt lịch hằng ngày');
+        await loadStatus(true);
+      } catch (e) {
+        showToast('Lỗi: ' + e.message, true);
+      }
+    };
+
+    $('refreshBtn').onclick = () => loadStatus(false);
+
+    loadStatus();
+  </script>
+</body>
+</html>

@@ -21,3 +21,13 @@ Workflow tự động server-side copy các thư mục Google Drive công khai s
 ## Lưu ý
 - Tự dừng gọn khi chạm giới hạn **750 GB/ngày** của Google Drive và tự tiếp tục ở lần chạy hôm sau.
 - Khi đã copy xong hết và không muốn chạy định kỳ nữa, vào **Actions → Sync Google Drive Folders → `...` → Disable workflow**.
+
+## Web quản lý nội bộ (`web/`)
+Dashboard Cloudflare Workers cho phép quản lý `folders.txt`, kích hoạt copy, xem tiến độ & hủy job ngay trên web (không cần vào GitHub Actions).
+
+```bash
+cd web
+pnpm install
+wrangler secret put GITHUB_TOKEN
+pnpm run deploy
+```
