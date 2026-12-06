@@ -1,19 +1,23 @@
-name: Sync NhacNAS to Google Drive
+name: Sync Google Drive Folders
 
 on:
   workflow_dispatch:
     inputs:
-      folder:
-        description: 'Folder to sync (all or specific folder)'
-        required: true
-        default: 'all'
-        type: choice
-        options:
-          - all
-          - nhac-tru-tinh-moi
-          - giong-ca-de-doi
-          - m
-          - lossless-musics
+      custom_folder:
+        description: 'Link hoặc Folder ID Google Drive cần copy (để trống = chạy theo folders.txt)'
+        required: false
+        default: ''
+        type: string
+      custom_name:
+        description: 'Tên thư mục đích cho custom_folder (để trống = dùng Folder ID)'
+        required: false
+        default: ''
+        type: string
+      dest_root:
+        description: 'Thư mục gốc trên gdrive-katou (mặc định: NhacNAS)'
+        required: false
+        default: 'NhacNAS'
+        type: string
   schedule:
     # Chạy tự động mỗi ngày lúc 01:00 sáng giờ VN (18:00 UTC)
     - cron: '0 18 * * *'
@@ -28,6 +32,9 @@ jobs:
     timeout-minutes: 340
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Install rclone
         run: |
           curl -fsSL https://rclone.org/install.sh | sudo bash
@@ -42,30 +49,53 @@ jobs:
           chmod 600 ~/.config/rclone/rclone.conf
           rclone about gdrive-katou:
 
-      - name: Server-side copy NhacNAS folders
+      - name: Server-side copy folders
         env:
-          TARGET_FOLDER: ${{ inputs.folder || 'all' }}
+          CUSTOM_FOLDER: ${{ inputs.custom_folder }}
+          CUSTOM_NAME: ${{ inputs.custom_name }}
+          DEST_ROOT: ${{ inputs.dest_root || 'NhacNAS' }}
         run: |
           set -uo pipefail
 
-          sync_folder() {
-            local key="$1"
-            local src_id="$2"
-            local dst_name="$3"
+          extract_folder_id() {
+            local raw="$1"
+            # Bỏ khoảng trắng 2 đầu
+            raw="$(echo "$raw" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            # Nếu là URL dạng .../folders/<ID>... thì tách lấy <ID>
+            if [[ "$raw" =~ /folders/([a-zA-Z0-9_-]+) ]]; then
+              echo "${BASH_REMATCH[1]}"
+            elif [[ "$raw" =~ [\?\&]id=([a-zA-Z0-9_-]+) ]]; then
+              echo "${BASH_REMATCH[1]}"
+            else
+              echo "$raw"
+            fi
+          }
 
-            if [[ "$TARGET_FOLDER" != "all" && "$TARGET_FOLDER" != "$key" ]]; then
-              return 0
+          sync_folder() {
+            local raw_src="$1"
+            local dst_name="$2"
+
+            local src_id
+            src_id="$(extract_folder_id "$raw_src")"
+            dst_name="$(echo "$dst_name" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            if [[ -z "$dst_name" ]]; then
+              dst_name="$src_id"
+            fi
+
+            local dst_path="${DEST_ROOT%/}/${dst_name}"
+            if [[ -z "$DEST_ROOT" ]]; then
+              dst_path="$dst_name"
             fi
 
             echo "========================================"
-            echo "Syncing: $dst_name ($src_id)"
+            echo "Syncing: $dst_path  (source ID: $src_id)"
             echo "========================================"
 
-            local log_file="/tmp/rclone_${key}.log"
+            local log_file="/tmp/rclone_${src_id}.log"
             set +e
             rclone copy \
               "gdrive-katou,root_folder_id=${src_id}:" \
-              "gdrive-katou:NhacNAS/${dst_name}" \
+              "gdrive-katou:${dst_path}" \
               --drive-server-side-across-configs \
               --drive-stop-on-upload-limit \
               --fast-list \
@@ -83,21 +113,36 @@ jobs:
                 echo "::notice::Reached Google Drive daily upload/copy limit (750 GB/day). Will resume on the next scheduled run."
                 return 100
               fi
-              echo "::error::rclone exited with code $rc for $dst_name"
+              echo "::error::rclone exited with code $rc for $dst_path"
               return "$rc"
             fi
             return 0
           }
 
-          run_all() {
-            sync_folder "nhac-tru-tinh-moi" "1Gyv6OID4pSM7MlhRb8AVIo3pOp9Gei2W" "NHẠC TRỮ TÌNH MỚI" || return $?
-            sync_folder "giong-ca-de-doi"   "1YwZG2it7th3l9a-JL2iLxVKFf3aEAqVZ" "GIONG CA DE DOI"   || return $?
-            sync_folder "m"                 "1z_gUWvZMwHdElSGiriA4FFGas_4BFXWB" "M"                 || return $?
-            sync_folder "lossless-musics"   "1KB8-kxt0QSpgBSQw4VMIQmYCGS3F2D2a" "Lossless Musics"   || return $?
+          run_sync() {
+            if [[ -n "${CUSTOM_FOLDER// }" ]]; then
+              sync_folder "$CUSTOM_FOLDER" "$CUSTOM_NAME"
+              return $?
+            fi
+
+            while IFS= read -r line || [[ -n "$line" ]]; do
+              # Bỏ comment và dòng trống
+              line="${line%%#*}"
+              line="$(echo "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+              [[ -z "$line" ]] && continue
+
+              local raw_src="${line%%|*}"
+              local dst_name=""
+              if [[ "$line" == *"|"* ]]; then
+                dst_name="${line#*|}"
+              fi
+
+              sync_folder "$raw_src" "$dst_name" || return $?
+            done < folders.txt
           }
 
           set +e
-          run_all
+          run_sync
           status=$?
           set -e
 

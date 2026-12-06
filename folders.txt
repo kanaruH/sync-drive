@@ -1,0 +1,8 @@
+# Danh sách các folder Google Drive cần copy sang gdrive-katou:NhacNAS/
+# Định dạng mỗi dòng: <LINK_HOẶC_FOLDER_ID> | <Tên thư mục đích>
+# Các dòng bắt đầu bằng # sẽ bị bỏ qua.
+
+1Gyv6OID4pSM7MlhRb8AVIo3pOp9Gei2W | NHẠC TRỮ TÌNH MỚI
+1YwZG2it7th3l9a-JL2iLxVKFf3aEAqVZ | GIONG CA DE DOI
+1z_gUWvZMwHdElSGiriA4FFGas_4BFXWB | M
+1KB8-kxt0QSpgBSQw4VMIQmYCGS3F2D2a | Lossless Musics
