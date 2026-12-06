@@ -1,0 +1,112 @@
+name: Sync NhacNAS to Google Drive
+
+on:
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: 'Folder to sync (all or specific folder)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - nhac-tru-tinh-moi
+          - giong-ca-de-doi
+          - m
+          - lossless-musics
+  schedule:
+    # Chạy tự động mỗi ngày lúc 01:00 sáng giờ VN (18:00 UTC)
+    - cron: '0 18 * * *'
+
+concurrency:
+  group: sync-nhacnas
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+
+    steps:
+      - name: Install rclone
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Configure rclone
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+          rclone about gdrive-katou:
+
+      - name: Server-side copy NhacNAS folders
+        env:
+          TARGET_FOLDER: ${{ inputs.folder || 'all' }}
+        run: |
+          set -uo pipefail
+
+          sync_folder() {
+            local key="$1"
+            local src_id="$2"
+            local dst_name="$3"
+
+            if [[ "$TARGET_FOLDER" != "all" && "$TARGET_FOLDER" != "$key" ]]; then
+              return 0
+            fi
+
+            echo "========================================"
+            echo "Syncing: $dst_name ($src_id)"
+            echo "========================================"
+
+            local log_file="/tmp/rclone_${key}.log"
+            set +e
+            rclone copy \
+              "gdrive-katou,root_folder_id=${src_id}:" \
+              "gdrive-katou:NhacNAS/${dst_name}" \
+              --drive-server-side-across-configs \
+              --drive-stop-on-upload-limit \
+              --fast-list \
+              --transfers=4 \
+              --checkers=8 \
+              --stats=60s \
+              --stats-one-line \
+              --log-level=INFO \
+              2>&1 | tee "$log_file"
+            local rc=${PIPESTATUS[0]}
+            set -e
+
+            if [[ $rc -ne 0 ]]; then
+              if grep -qiE "userRateLimitExceeded|quota|upload limit|rate limit" "$log_file"; then
+                echo "::notice::Reached Google Drive daily upload/copy limit (750 GB/day). Will resume on the next scheduled run."
+                return 100
+              fi
+              echo "::error::rclone exited with code $rc for $dst_name"
+              return "$rc"
+            fi
+            return 0
+          }
+
+          run_all() {
+            sync_folder "nhac-tru-tinh-moi" "1Gyv6OID4pSM7MlhRb8AVIo3pOp9Gei2W" "NHẠC TRỮ TÌNH MỚI" || return $?
+            sync_folder "giong-ca-de-doi"   "1YwZG2it7th3l9a-JL2iLxVKFf3aEAqVZ" "GIONG CA DE DOI"   || return $?
+            sync_folder "m"                 "1z_gUWvZMwHdElSGiriA4FFGas_4BFXWB" "M"                 || return $?
+            sync_folder "lossless-musics"   "1KB8-kxt0QSpgBSQw4VMIQmYCGS3F2D2a" "Lossless Musics"   || return $?
+          }
+
+          set +e
+          run_all
+          status=$?
+          set -e
+
+          echo "========================================"
+          echo "Storage status after run:"
+          rclone about gdrive-katou: || true
+
+          if [[ $status -eq 100 ]]; then
+            echo "Stopped cleanly due to daily 750 GB limit. Next run will continue automatically."
+            exit 0
+          fi
+          exit "$status"
