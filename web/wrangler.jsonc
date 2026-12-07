@@ -19,7 +19,7 @@
     "GITHUB_WORKFLOW": "sync-nhacnas.yml",
     "GITHUB_BRANCH": "main",
     // Bắt buộc: để trống thì mọi API trả 503. Xem README.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "hieunm3103.cloudflareaccess.com",
+    "ACCESS_AUD": "5acc18bf1fdd80f1ff15f01cb40be20977ce68a970ba2b7d0c7fd436ec323b1a"
   }
 }
