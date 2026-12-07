@@ -19,11 +19,19 @@ Workflow tự động server-side copy các thư mục Google Drive công khai s
 3. Bấm **Run workflow**.
 
 ## Lưu ý
+- Trong `folders.txt`, chỉ dòng **bắt đầu** bằng `#` mới là ghi chú. Dấu `#` giữa dòng là một phần của tên thư mục (`Vol #1`).
+- Một folder lỗi không chặn các folder sau; cuối lần chạy workflow vẫn báo đỏ.
 - Tự dừng gọn khi chạm giới hạn **750 GB/ngày** của Google Drive và tự tiếp tục ở lần chạy hôm sau.
 - Khi đã copy xong hết và không muốn chạy định kỳ nữa, vào **Actions → Sync Google Drive Folders → `...` → Disable workflow**.
 
 ## Web quản lý nội bộ (`web/`)
 Dashboard Cloudflare Workers cho phép quản lý `folders.txt`, kích hoạt copy, xem tiến độ & hủy job ngay trên web (không cần vào GitHub Actions).
+
+Web bắt buộc nằm sau Cloudflare Access. Trước khi deploy:
+1. Tạo Access application cho domain của Worker và policy chỉ cho phép email của bạn.
+2. Điền vào `web/wrangler.jsonc`: `ACCESS_TEAM_DOMAIN` (dạng `<team>.cloudflareaccess.com`) và `ACCESS_AUD` (Application Audience tag của application đó).
+
+Thiếu hai giá trị này thì mọi API trả lỗi 503. Vì vậy `wrangler dev` ở máy cũng không gọi được API nếu không đi qua Access.
 
 ```bash
 cd web

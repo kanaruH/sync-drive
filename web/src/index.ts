@@ -1,4 +1,6 @@
-interface WorkerEnv extends Env {
+import { verifyAccess, type AccessConfig } from './access';
+
+interface WorkerEnv extends Omit<Env, keyof AccessConfig>, AccessConfig {
 	GITHUB_TOKEN?: string;
 }
 
@@ -96,6 +98,20 @@ function extractFolderId(raw: string): string {
 	return trimmed;
 }
 
+function isValidFolderId(id: string): boolean {
+	return /^[A-Za-z0-9_-]+$/.test(id);
+}
+
+/** Số thứ tự (từ 1) của dòng đang bật đầu tiên có Folder ID sai, hoặc null. */
+function findInvalidLine(content: string): number | null {
+	const index = content.split(/\r?\n/).findIndex((rawLine) => {
+		const line = rawLine.trim();
+		if (!line || line.startsWith('#')) return false;
+		return !isValidFolderId(extractFolderId(line.split('|')[0]));
+	});
+	return index >= 0 ? index + 1 : null;
+}
+
 function parseFoldersTxt(content: string): FolderEntry[] {
 	const lines = content.split(/\r?\n/);
 	const entries: FolderEntry[] = [];
@@ -170,9 +186,14 @@ export default {
 		const repo = env.GITHUB_REPO;
 		const workflow = env.GITHUB_WORKFLOW;
 		const branch = env.GITHUB_BRANCH || 'main';
-		const accessEmail = request.headers.get('Cf-Access-Authenticated-User-Email');
 
 		try {
+			const access = await verifyAccess(request, env);
+			if (!access.ok) {
+				return jsonResponse({ error: access.error }, access.status);
+			}
+			const accessEmail = access.email;
+
 			// GET /api/status
 			if (pathname === '/api/status' && request.method === 'GET') {
 				const [wfRes, runsRes, fileRes] = await Promise.all([
@@ -196,13 +217,16 @@ export default {
 					? ((await runsRes.json()) as GitHubRunsResponse)
 					: { total_count: 0, workflow_runs: [] };
 
-				let foldersRaw = '';
-				let foldersSha = '';
-				if (fileRes.ok) {
-					const fileData = (await fileRes.json()) as GitHubContentResponse;
-					foldersSha = fileData.sha;
-					foldersRaw = decodeBase64Utf8(fileData.content);
+				// Không trả danh sách rỗng khi đọc lỗi: lần lưu sau sẽ ghi đè mất file thật
+				if (!fileRes.ok) {
+					return jsonResponse(
+						{ error: `Read folders.txt failed (${fileRes.status}): ${await fileRes.text()}` },
+						502,
+					);
 				}
+				const fileData = (await fileRes.json()) as GitHubContentResponse;
+				const foldersSha = fileData.sha;
+				const foldersRaw = decodeBase64Utf8(fileData.content);
 
 				return jsonResponse({
 					repo: `${owner}/${repo}`,
@@ -247,6 +271,10 @@ export default {
 					dest_root: (body.dest_root || 'NhacNAS').trim(),
 				};
 
+				if (inputs.custom_folder && !isValidFolderId(extractFolderId(inputs.custom_folder))) {
+					return jsonResponse({ error: 'Link hoặc Folder ID Google Drive không hợp lệ' }, 400);
+				}
+
 				const res = await githubFetch(
 					env,
 					`/repos/${owner}/${repo}/actions/workflows/${workflow}/dispatches`,
@@ -278,16 +306,16 @@ export default {
 					return jsonResponse({ error: 'Missing content string' }, 400);
 				}
 
-				let sha = body.sha;
-				if (!sha) {
-					const curRes = await githubFetch(
-						env,
-						`/repos/${owner}/${repo}/contents/folders.txt?ref=${branch}`,
+				// sha là bản người dùng đang sửa; tự lấy sha mới sẽ làm mất tác dụng chống ghi đè
+				if (typeof body.sha !== 'string' || !body.sha) {
+					return jsonResponse({ error: 'Thiếu sha của folders.txt, hãy tải lại trang' }, 400);
+				}
+				const invalidLine = findInvalidLine(body.content);
+				if (invalidLine !== null) {
+					return jsonResponse(
+						{ error: `Dòng ${invalidLine}: link hoặc Folder ID không hợp lệ` },
+						400,
 					);
-					if (curRes.ok) {
-						const curData = (await curRes.json()) as GitHubContentResponse;
-						sha = curData.sha;
-					}
 				}
 
 				const res = await githubFetch(env, `/repos/${owner}/${repo}/contents/folders.txt`, {
@@ -296,7 +324,7 @@ export default {
 						message: body.message || 'Update folders.txt via Sync Drive Web',
 						content: encodeBase64Utf8(body.content),
 						branch,
-						...(sha ? { sha } : {}),
+						sha: body.sha,
 					}),
 				});
 

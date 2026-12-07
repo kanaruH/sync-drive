@@ -17,6 +17,9 @@
     "GITHUB_OWNER": "kanaruH",
     "GITHUB_REPO": "sync-drive",
     "GITHUB_WORKFLOW": "sync-nhacnas.yml",
-    "GITHUB_BRANCH": "main"
+    "GITHUB_BRANCH": "main",
+    // Bắt buộc: để trống thì mọi API trả 503. Xem README.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
   }
 }

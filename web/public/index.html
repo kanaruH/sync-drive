@@ -447,9 +447,9 @@
               </div>
             </div>
             <div class="row-actions">
-              <button class="sm" onclick="dispatchSingle('${escapeHtml(item.folderId)}', '${escapeHtml(item.name).replace(/'/g, "\\'")}')">Chạy riêng</button>
-              <button class="sm" onclick="toggleFolderLine(${item.index})">${item.enabled ? 'Tắt' : 'Bật'}</button>
-              <button class="sm danger" onclick="deleteFolderLine(${item.index}, '${escapeHtml(item.name).replace(/'/g, "\\'")}')">Xóa</button>
+              <button class="sm" data-action="run" data-index="${item.index}">Chạy riêng</button>
+              <button class="sm" data-action="toggle" data-index="${item.index}">${item.enabled ? 'Tắt' : 'Bật'}</button>
+              <button class="sm danger" data-action="delete" data-index="${item.index}">Xóa</button>
             </div>
           </div>
         `).join('');
@@ -507,11 +507,12 @@
     }
 
     async function saveFoldersContent(newContent, message) {
+      if (!state?.folders?.sha) throw new Error('Chưa tải được folders.txt, hãy bấm làm mới rồi thử lại');
       const res = await api('/api/folders', {
         method: 'PUT',
         body: JSON.stringify({
           content: newContent,
-          sha: state?.folders?.sha,
+          sha: state.folders.sha,
           message,
         }),
       });
@@ -522,6 +523,17 @@
         render();
       }
     }
+
+    // Tra item theo index thay vì nhúng tên vào onclick (tên có dấu ' sẽ thành mã JS)
+    $('foldersList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const item = state.folders.items.find((i) => i.index === Number(btn.dataset.index));
+      if (!item) return;
+      if (btn.dataset.action === 'run') dispatchSingle(item.folderId, item.name);
+      else if (btn.dataset.action === 'toggle') toggleFolderLine(item.index);
+      else if (btn.dataset.action === 'delete') deleteFolderLine(item.index, item.name);
+    });
 
     window.toggleFolderLine = async function(lineIdx) {
       try {

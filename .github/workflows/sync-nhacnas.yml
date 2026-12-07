@@ -77,6 +77,12 @@ jobs:
 
             local src_id
             src_id="$(extract_folder_id "$raw_src")"
+            # Bắt buộc: src_id nằm trong connection string của rclone, ký tự lạ
+            # (dấu phẩy, dấu bằng...) sẽ chèn được tùy chọn và làm lộ token.
+            if [[ ! "$src_id" =~ ^[A-Za-z0-9_-]+$ ]]; then
+              echo "::error::Link hoặc Folder ID không hợp lệ, bỏ qua mục này."
+              return 2
+            fi
             dst_name="$(echo "$dst_name" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
             if [[ -z "$dst_name" ]]; then
               dst_name="$src_id"
@@ -107,7 +113,12 @@ jobs:
             local rc=${PIPESTATUS[0]}
 
             if [[ $rc -ne 0 ]]; then
-              if grep -qiE "userRateLimitExceeded|quota|upload limit|rate limit" "$log_file"; then
+              if grep -q "storageQuotaExceeded" "$log_file"; then
+                echo "::error::Google Drive đích đã đầy, cần giải phóng dung lượng ($dst_path)."
+                return "$rc"
+              fi
+              # Chỉ khớp đúng dòng rclone báo giới hạn ngày, không khớp theo tên file
+              if grep -qE "Received upload limit error: .*, (userRateLimitExceeded|rateLimitExceeded)" "$log_file"; then
                 echo "::notice::Reached Google Drive daily upload/copy limit (750 GB/day). Will resume on the next scheduled run."
                 return 100
               fi
@@ -123,11 +134,11 @@ jobs:
               return $?
             fi
 
+            local failed=0 rc
             while IFS= read -r line || [[ -n "$line" ]]; do
-              # Bỏ comment và dòng trống
-              line="${line%%#*}"
+              # Bỏ dòng trống và dòng bắt đầu bằng # (dấu # giữa dòng là một phần của tên)
               line="$(echo "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-              [[ -z "$line" ]] && continue
+              [[ -z "$line" || "$line" == "#"* ]] && continue
 
               local raw_src="${line%%|*}"
               local dst_name=""
@@ -135,8 +146,22 @@ jobs:
                 dst_name="${line#*|}"
               fi
 
-              sync_folder "$raw_src" "$dst_name" || return $?
+              rc=0
+              sync_folder "$raw_src" "$dst_name" || rc=$?
+              if [[ $rc -eq 100 ]]; then
+                # Hết hạn mức ngày thì dừng, nhưng không che lỗi của folder trước đó
+                [[ $failed -eq 0 ]] && return 100
+                break
+              elif [[ $rc -ne 0 ]]; then
+                failed=$((failed + 1))
+              fi
             done < folders.txt
+
+            if [[ $failed -gt 0 ]]; then
+              echo "::error::$failed folder bị lỗi, xem chi tiết trong log."
+              return 1
+            fi
+            return 0
           }
 
           status=0
