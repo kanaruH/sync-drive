@@ -391,8 +391,11 @@
       return `${s}s`;
     }
 
+    // GitHub có nhiều trạng thái chờ (queued, pending, waiting, requested), chỉ completed là đã xong
+    const isActiveRun = (r) => r.status !== 'completed';
+
     function statusBadge(status, conclusion) {
-      if (status === 'in_progress' || status === 'queued' || status === 'waiting') {
+      if (isActiveRun({ status })) {
         return `<span class="badge blue"><span class="dot pulse"></span>${status === 'in_progress' ? 'Đang chạy' : 'Đang chờ'}</span>`;
       }
       if (conclusion === 'success') return `<span class="badge green">Hoàn tất</span>`;
@@ -457,14 +460,14 @@
 
       // Render runs
       const rl = $('runsList');
-      const hasRunning = state.runs.some((r) => r.status === 'in_progress' || r.status === 'queued');
+      const hasRunning = state.runs.some(isActiveRun);
       $('autoRefreshNote').textContent = hasRunning ? 'Tự cập nhật mỗi 15 giây...' : '';
 
       if (!state.runs.length) {
         rl.innerHTML = '<div class="sub">Chưa có lịch sử chạy nào.</div>';
       } else {
         rl.innerHTML = state.runs.map((r) => {
-          const isRunning = r.status === 'in_progress' || r.status === 'queued';
+          const isRunning = isActiveRun(r);
           const dur = fmtDuration(r.run_started_at || r.created_at, r.updated_at, isRunning);
           return `
             <div class="row-item" id="run-${r.id}">
