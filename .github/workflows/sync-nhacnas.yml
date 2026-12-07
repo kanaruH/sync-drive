@@ -92,7 +92,6 @@ jobs:
             echo "========================================"
 
             local log_file="/tmp/rclone_${src_id}.log"
-            set +e
             rclone copy \
               "gdrive-katou,root_folder_id=${src_id}:" \
               "gdrive-katou:${dst_path}" \
@@ -106,7 +105,6 @@ jobs:
               --log-level=INFO \
               2>&1 | tee "$log_file"
             local rc=${PIPESTATUS[0]}
-            set -e
 
             if [[ $rc -ne 0 ]]; then
               if grep -qiE "userRateLimitExceeded|quota|upload limit|rate limit" "$log_file"; then
@@ -141,10 +139,8 @@ jobs:
             done < folders.txt
           }
 
-          set +e
-          run_sync
-          status=$?
-          set -e
+          status=0
+          run_sync || status=$?
 
           echo "========================================"
           echo "Storage status after run:"
