@@ -21,7 +21,7 @@ Workflow tự động server-side copy các thư mục Google Drive công khai s
 ## Lưu ý
 - Trong `folders.txt`, chỉ dòng **bắt đầu** bằng `#` mới là ghi chú. Dấu `#` giữa dòng là một phần của tên thư mục (`Vol #1`).
 - Một folder lỗi không chặn các folder sau; cuối lần chạy workflow vẫn báo đỏ.
-- Tự dừng gọn khi chạm giới hạn **750 GB/ngày** của Google Drive và tự tiếp tục ở lần chạy hôm sau.
+- Tự dừng gọn khi chạm giới hạn **750 GB/ngày** của Google Drive và tự tiếp tục ở lần chạy hôm sau. Riêng folder copy 1 lần (Cách B) không có trong `folders.txt` thì không tự chạy tiếp: workflow báo đỏ và bạn cần chạy lại.
 - Khi đã copy xong hết và không muốn chạy định kỳ nữa, vào **Actions → Sync Google Drive Folders → `...` → Disable workflow**.
 
 ## Web quản lý nội bộ (`web/`)

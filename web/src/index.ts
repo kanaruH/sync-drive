@@ -194,6 +194,18 @@ export default {
 			}
 			const accessEmail = access.email;
 
+			// Chống CSRF: trang khác không đặt được Origin của web này, và application/json
+			// buộc trình duyệt phải hỏi trước (preflight) khi gọi chéo trang
+			if (request.method !== 'GET' && request.method !== 'HEAD') {
+				const contentType = (request.headers.get('Content-Type') || '').split(';')[0].trim();
+				if (
+					request.headers.get('Origin') !== url.origin ||
+					contentType.toLowerCase() !== 'application/json'
+				) {
+					return jsonResponse({ error: 'Yêu cầu không đến từ trang quản lý' }, 403);
+				}
+			}
+
 			// GET /api/status
 			if (pathname === '/api/status' && request.method === 'GET') {
 				const [wfRes, runsRes, fileRes] = await Promise.all([
@@ -328,6 +340,12 @@ export default {
 					}),
 				});
 
+				if (res.status === 409) {
+					return jsonResponse(
+						{ error: 'folders.txt đã bị sửa ở nơi khác. Hãy sao chép phần đang sửa rồi bấm làm mới' },
+						409,
+					);
+				}
 				if (!res.ok) {
 					return jsonResponse(
 						{ error: `Update folders.txt failed (${res.status}): ${await res.text()}` },

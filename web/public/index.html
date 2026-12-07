@@ -348,6 +348,10 @@
   <script>
     let state = null;
     let pollTimer = null;
+    // Bản folders.txt mà ô sửa trực tiếp đang dựa vào
+    let editorBase = null;
+    // Lịch hằng ngày luôn copy vào thư mục gốc này
+    const DAILY_ROOT = 'NhacNAS';
 
     const $ = (id) => document.getElementById(id);
 
@@ -410,6 +414,8 @@
       }[c]));
     }
 
+    const editorDirty = () => editorBase !== null && $('rawFolders').value !== editorBase.raw;
+
     function render() {
       if (!state) return;
 
@@ -431,7 +437,11 @@
       $('toggleWfBtn').disabled = false;
       $('toggleWfBtn').textContent = active ? 'Tắt lịch hằng ngày' : 'Bật lịch hằng ngày';
 
-      $('rawFolders').value = state.folders.raw || '';
+      // Không ghi đè nội dung đang sửa dở khi trang tự cập nhật
+      if (!editorDirty()) {
+        $('rawFolders').value = state.folders.raw || '';
+        editorBase = { raw: $('rawFolders').value, sha: state.folders.sha };
+      }
 
       // Render folders
       const fl = $('foldersList');
@@ -509,16 +519,18 @@
       }
     }
 
-    async function saveFoldersContent(newContent, message) {
+    async function saveFoldersContent(newContent, message, fromEditor = false) {
       if (!state?.folders?.sha) throw new Error('Chưa tải được folders.txt, hãy bấm làm mới rồi thử lại');
       const res = await api('/api/folders', {
         method: 'PUT',
         body: JSON.stringify({
           content: newContent,
-          sha: state.folders.sha,
+          // Ô sửa dùng sha lúc bắt đầu sửa, để GitHub từ chối nếu file đã đổi từ đó
+          sha: fromEditor ? editorBase.sha : state.folders.sha,
           message,
         }),
       });
+      if (fromEditor) editorBase = null;
       if (state) {
         state.folders.sha = res.sha;
         state.folders.raw = newContent;
@@ -546,7 +558,9 @@
         if (cur.trim().startsWith('#')) {
           lines[lineIdx] = cur.replace(/^\s*#+\s*/, '');
         } else {
-          lines[lineIdx] = '# ' + cur;
+          // Dòng tắt phải có "|" thì web mới phân biệt được với ghi chú
+          const item = state.folders.items.find((i) => i.index === lineIdx);
+          lines[lineIdx] = cur.includes('|') ? `# ${cur}` : `# ${cur.trim()} | ${item.name}`;
         }
         await saveFoldersContent(lines.join('\n'), 'Toggle folder in folders.txt');
         showToast('Đã cập nhật trạng thái folder');
@@ -569,10 +583,9 @@
 
     window.dispatchSingle = async function(folderId, name) {
       try {
-        const destRoot = $('rootInput').value.trim() || 'NhacNAS';
         await api('/api/dispatch', {
           method: 'POST',
-          body: JSON.stringify({ custom_folder: folderId, custom_name: name, dest_root: destRoot }),
+          body: JSON.stringify({ custom_folder: folderId, custom_name: name, dest_root: DAILY_ROOT }),
         });
         showToast(`Đã kích hoạt copy "${name}"`);
         setTimeout(() => loadStatus(true), 2500);
@@ -621,7 +634,7 @@
     $('copyNowBtn').onclick = async () => {
       const folder = $('folderInput').value.trim();
       const name = $('nameInput').value.trim();
-      const destRoot = $('rootInput').value.trim() || 'NhacNAS';
+      const destRoot = $('rootInput').value.trim() || DAILY_ROOT;
       if (!folder) return showToast('Vui lòng nhập Link hoặc Folder ID Google Drive', true);
       try {
         await api('/api/dispatch', {
@@ -641,6 +654,10 @@
       const folder = $('folderInput').value.trim();
       const name = $('nameInput').value.trim();
       if (!folder) throw new Error('Vui lòng nhập Link hoặc Folder ID Google Drive');
+      const root = $('rootInput').value.trim().replace(/\/+$/, '') || DAILY_ROOT;
+      if (root !== DAILY_ROOT) {
+        throw new Error(`Danh sách hằng ngày luôn copy vào ${DAILY_ROOT}. Đổi thư mục gốc về ${DAILY_ROOT}, hoặc dùng "Copy ngay (1 lần)"`);
+      }
       const line = name ? `${folder} | ${name}` : folder;
       const cur = (state?.folders?.raw || '').replace(/\s+$/, '');
       const next = cur ? `${cur}\n${line}\n` : `${line}\n`;
@@ -662,10 +679,9 @@
     $('addAndCopyBtn').onclick = async () => {
       try {
         const { folder, name } = await appendFolderFromForm();
-        const destRoot = $('rootInput').value.trim() || 'NhacNAS';
         await api('/api/dispatch', {
           method: 'POST',
-          body: JSON.stringify({ custom_folder: folder, custom_name: name, dest_root: destRoot }),
+          body: JSON.stringify({ custom_folder: folder, custom_name: name, dest_root: DAILY_ROOT }),
         });
         $('folderInput').value = '';
         $('nameInput').value = '';
@@ -678,10 +694,9 @@
 
     $('runAllBtn').onclick = async () => {
       try {
-        const destRoot = $('rootInput').value.trim() || 'NhacNAS';
         await api('/api/dispatch', {
           method: 'POST',
-          body: JSON.stringify({ custom_folder: '', custom_name: '', dest_root: destRoot }),
+          body: JSON.stringify({ custom_folder: '', custom_name: '', dest_root: DAILY_ROOT }),
         });
         showToast('Đã kích hoạt chạy toàn bộ danh sách!');
         setTimeout(() => loadStatus(true), 2500);
@@ -692,7 +707,7 @@
 
     $('saveRawBtn').onclick = async () => {
       try {
-        await saveFoldersContent($('rawFolders').value, 'Edit folders.txt manually via Sync Drive Web');
+        await saveFoldersContent($('rawFolders').value, 'Edit folders.txt manually via Sync Drive Web', true);
         showToast('Đã lưu folders.txt');
       } catch (e) {
         showToast('Lỗi lưu: ' + e.message, true);
@@ -714,7 +729,13 @@
       }
     };
 
-    $('refreshBtn').onclick = () => loadStatus(false);
+    $('refreshBtn').onclick = () => {
+      if (editorDirty()) {
+        if (!confirm('Bỏ nội dung folders.txt đang sửa dở và tải lại?')) return;
+        editorBase = null;
+      }
+      loadStatus(false);
+    };
 
     loadStatus();
   </script>

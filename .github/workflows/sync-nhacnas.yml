@@ -22,9 +22,14 @@ on:
     # Chạy tự động mỗi ngày lúc 01:00 sáng giờ VN (18:00 UTC)
     - cron: '0 18 * * *'
 
+permissions:
+  contents: read
+
 concurrency:
   group: sync-nhacnas
   cancel-in-progress: false
+  # Mặc định GitHub chỉ giữ 1 job chờ, job mới hơn sẽ hủy job cũ
+  queue: max
 
 jobs:
   sync:
@@ -33,11 +38,23 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Install rclone
+        env:
+          # Không đặt tên RCLONE_*: rclone đọc các biến đó như tùy chọn dòng lệnh
+          # Đổi phiên bản thì đổi cả SHA256 (https://downloads.rclone.org/v<phiên bản>/SHA256SUMS)
+          PINNED_VERSION: '1.76.0'
+          PINNED_SHA256: b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
         run: |
-          curl -fsSL https://rclone.org/install.sh | sudo bash
+          cd "$RUNNER_TEMP"
+          name="rclone-v${PINNED_VERSION}-linux-amd64"
+          curl -fsSL --retry 3 -o rclone.zip "https://downloads.rclone.org/v${PINNED_VERSION}/${name}.zip"
+          echo "${PINNED_SHA256}  rclone.zip" | sha256sum -c -
+          unzip -q rclone.zip
+          sudo install -m 755 "${name}/rclone" /usr/local/bin/rclone
           rclone version
 
       - name: Configure rclone
@@ -119,13 +136,35 @@ jobs:
               fi
               # Chỉ khớp đúng dòng rclone báo giới hạn ngày, không khớp theo tên file
               if grep -qE "Received upload limit error: .*, (userRateLimitExceeded|rateLimitExceeded)" "$log_file"; then
-                echo "::notice::Reached Google Drive daily upload/copy limit (750 GB/day). Will resume on the next scheduled run."
+                echo "::notice::Reached Google Drive daily upload/copy limit (750 GB/day)."
                 return 100
               fi
               echo "::error::rclone exited with code $rc for $dst_path"
               return "$rc"
             fi
             return 0
+          }
+
+          # Lịch hằng ngày có copy tiếp phần dở của lần chạy này không?
+          # Chỉ khi đích nằm trong NhacNAS và folder (cùng tên đích) có trong folders.txt.
+          resumes_daily() {
+            [[ "${DEST_ROOT%/}" == "NhacNAS" ]] || return 1
+            [[ -z "${CUSTOM_FOLDER// }" ]] && return 0
+
+            local want_id want_name line id name
+            want_id="$(extract_folder_id "$CUSTOM_FOLDER")"
+            want_name="$(echo "$CUSTOM_NAME" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            while IFS= read -r line || [[ -n "$line" ]]; do
+              line="$(echo "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+              [[ -z "$line" || "$line" == "#"* ]] && continue
+              id="$(extract_folder_id "${line%%|*}")"
+              name=""
+              [[ "$line" == *"|"* ]] && name="$(echo "${line#*|}" | sed 's/^[[:space:]]*//')"
+              if [[ "$id" == "$want_id" && "${name:-$id}" == "${want_name:-$want_id}" ]]; then
+                return 0
+              fi
+            done < folders.txt
+            return 1
           }
 
           run_sync() {
@@ -172,6 +211,10 @@ jobs:
           rclone about gdrive-katou: || true
 
           if [[ $status -eq 100 ]]; then
+            if ! resumes_daily; then
+              echo "::error::Chưa copy xong vì hết hạn mức ngày, và lịch hằng ngày KHÔNG tự chạy tiếp lần này. Hãy chạy lại vào hôm sau, hoặc thêm folder vào folders.txt."
+              exit 1
+            fi
             echo "Stopped cleanly due to daily 750 GB limit. Next run will continue automatically."
             exit 0
           fi
